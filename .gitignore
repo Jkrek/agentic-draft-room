@@ -1,0 +1,6 @@
+__pycache__/
+*.gguf
+.venv/
+*.egg-info/
+.pytest_cache/
+results/run*.jsonl
