@@ -2,7 +2,7 @@
 
 LLM agents play NFL general manager on 219 real draft decisions, and get graded on how those careers turned out.
 
-It runs on a free model on an ordinary CPU. No API key.
+It runs on a free model on an ordinary CPU, no API key needed. It can also run on Claude, with a spending cap.
 
 Part of [DraftVision](https://draft.jkrek.com), where the [AI Draft Room](https://draft.jkrek.com/draft-room) lives.
 
@@ -33,6 +33,7 @@ The second rule beats the first by 7.8 points, with a 95% range of +0.0 to +15.5
 ## What keeps the test honest
 
 - **No names.** Players are letters. Prompts carry no name, school or draft year, because a model may have read how the career went. A [test](tests/test_cases.py) searches every prompt for them.
+- **Does the model know them anyway?** A stat line can be a fingerprint, and larger models remember more football. `recognize` shows the model each player's facts and asks for his name. Cases where it names anyone are also scored apart.
 - **No looking ahead.** The history tool only counts drafts before the one being decided.
 - **Every case is played twice**, with the four players in opposite orders. An agent that changes its pick is reacting to the list, not the players. The report also shows each agent's favorite letter. The version of the panel this project replaces took the first name shown in all 12 of its cases.
 - **Agents cannot answer off the menu.** Output is constrained to the legal choices, so a bad run is a bad decision and never a parsing error.
@@ -52,7 +53,7 @@ The second rule beats the first by 7.8 points, with a 95% range of +0.0 to +15.5
 | Agent that picks its tools | 50.0% | -5.7 (-11.9 to +0.7) | 43% | C, 46% | 2.0 | 14.8 |
 | Three scouts and a manager | 48.9% | -6.8 (-13.0 to -0.9) | 26% | C, 44% | 4.0 | 31.4 |
 
-All 219 cases, twice each, with Qwen3.5 2B on [GitHub's machines](https://github.com/Jkrek/agentic-draft-room/actions/runs/51200936395). Every decision and its reasoning is in [results/full.jsonl](results/full.jsonl).
+All 219 cases, twice each, with Qwen3.5 2B on [GitHub's machines](https://github.com/Jkrek/agentic-draft-room/actions/runs/51200936395). Every decision and its reasoning is in [results/qwen3.5-2b.jsonl](results/qwen3.5-2b.jsonl).
 
 Why they lost:
 
@@ -71,7 +72,14 @@ python -m draftroom.evaluate run --model path/to/model.gguf --cases 20
 python -m draftroom.evaluate report results/run.jsonl
 ```
 
-Any chat model in GGUF format works. The workflow uses Qwen3.5 2B, pinned to an exact file. To play all 219 cases for free, run the **Evaluate agents** workflow from the Actions tab: six machines split the work.
+For Claude, put your key in `ANTHROPIC_API_KEY`. The run stops when it reaches the cap, and running the same command again picks up where it left off:
+
+```bash
+pip install -e '.[claude]'
+python -m draftroom.evaluate run --model claude-haiku-5-5 --cap 0.50 --cases 20
+```
+
+Any chat model in GGUF format works. The workflow uses Qwen3.5 2B, pinned to an exact file. To play all 219 cases, run the **Evaluate agents** workflow from the Actions tab: six machines split the work. Qwen is free; Claude uses the repository's `ANTHROPIC_API_KEY` secret and only runs when started by hand.
 
 `llama-cpp-python` ships a slow generic build. On a CPU, compile it: `CMAKE_ARGS="-DGGML_NATIVE=ON" pip install --no-binary llama-cpp-python llama-cpp-python`.
 

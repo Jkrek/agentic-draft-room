@@ -13,7 +13,8 @@ dependencies = []
 
 [project.optional-dependencies]
 local = ["llama-cpp-python==0.3.38"]
-test = ["pytest>=8"]
+claude = ["anthropic>=2.25.0"]
+test = ["pytest>=8", "anthropic>=2.25.0"]
 
 [tool.setuptools]
 packages = ["draftroom"]

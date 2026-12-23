@@ -7,6 +7,9 @@ import json
 import time
 from dataclasses import dataclass
 
+FORMAT = (' Answer with JSON: "why" is one short sentence that names the evidence that decided it, '
+          '"choice" is exactly one of the options.')
+
 
 @dataclass
 class Reply:
@@ -16,17 +19,34 @@ class Reply:
     seconds: float = 0.0
 
 
+class BudgetReached(Exception):
+    """The run has spent what it was allowed to. Its results so far are kept."""
+
+
 def schema(options, reason):
-    props = {"why": {"type": "string", "maxLength": 200}} if reason else {}
+    props = {"why": {"type": "string"}} if reason else {}
     props["choice"] = {"type": "string", "enum": list(options)}
-    return {"type": "object", "properties": props, "required": list(props)}
+    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
 
 
-FORMAT = (' Answer with JSON: "why" is one short sentence that names the evidence that decided it, '
-          '"choice" is exactly one of the options.')
+class Model:
+    """Subclasses supply json(system, user, schema) -> (dict or None, tokens)."""
+    name = ""
+    spent = 0.0  # dollars
+
+    def answer(self, system, user, options, reason=True):
+        start = time.perf_counter()
+        ask = f"{user}\nOptions: {', '.join(options)}"
+        data, tokens = self.json(system + FORMAT, ask, schema(options, reason))
+        if data is None and reason:  # the reason ran past the length limit: ask for the choice alone
+            data, more = self.json(system + FORMAT, ask, schema(options, False))
+            tokens += more
+        if data is None or data.get("choice") not in options:
+            raise ValueError(f"not an option: {data}")
+        return Reply(data["choice"], data.get("why", ""), tokens, time.perf_counter() - start)
 
 
-class Local:
+class Local(Model):
     """A GGUF model on this machine, through llama.cpp. Free, and the same
     input gives the same output."""
 
@@ -35,27 +55,53 @@ class Local:
         self.name = str(path).rsplit("/", 1)[-1].removesuffix(".gguf")
         self.llm = Llama(model_path=str(path), n_ctx=4096, n_threads=threads, seed=7, verbose=False)
 
-    def answer(self, system, user, options, reason=True):
-        start = time.perf_counter()
+    def json(self, system, user, shape):
+        for key in ("why", "name"):
+            if key in shape["properties"]:
+                shape["properties"][key]["maxLength"] = 200
         out = self.llm.create_chat_completion(
-            messages=[{"role": "system", "content": system + FORMAT},
-                      {"role": "user", "content": f"{user}\nOptions: {', '.join(options)}"}],
-            response_format={"type": "json_object", "schema": schema(options, reason)},
-            temperature=0, max_tokens=160)
-        text = out["choices"][0]["message"]["content"]
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+            response_format={"type": "json_object", "schema": shape}, temperature=0, max_tokens=160)
         try:
-            data = json.loads(text)
-        except ValueError:  # the reason ran past the token limit: ask for the choice alone
-            if not reason:
-                raise
-            again = self.answer(system, user, options, reason=False)
-            return Reply(again.choice, "", out["usage"]["total_tokens"] + again.tokens, time.perf_counter() - start)
-        if data["choice"] not in options:
-            raise ValueError(f"not an option: {data['choice']}")
-        return Reply(data["choice"], data.get("why", ""), out["usage"]["total_tokens"], time.perf_counter() - start)
+            data = json.loads(out["choices"][0]["message"]["content"])
+        except ValueError:
+            data = None
+        return data, out["usage"]["total_tokens"]
 
 
-class Scripted:
+# Dollars per million tokens, input and output, for prompts under 100,000
+# tokens. https://platform.claude.com/docs/en/about-claude/pricing, 2026-12-22.
+PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.0, 10.0), "claude-opus-5-6": (4.0, 20.0)}
+
+
+class Claude(Model):
+    """Claude through the API, with your key in ANTHROPIC_API_KEY. Stops when
+    it has spent `cap` dollars. Answers can differ from run to run."""
+
+    def __init__(self, name, cap, client=None):
+        if name not in PRICES:
+            raise ValueError(f"no price on file for {name}; add it to PRICES so the cap works")
+        if client is None:
+            from anthropic import Anthropic
+            client = Anthropic(max_retries=6)
+        self.name, self.cap, self.client = name, cap, client
+
+    def json(self, system, user, shape):
+        if self.spent >= self.cap:
+            raise BudgetReached(f"${self.spent:.2f} spent of ${self.cap:.2f}")
+        out = self.client.messages.create(
+            model=self.name, max_tokens=4000, system=system, messages=[{"role": "user", "content": user}],
+            output_config={"format": {"type": "json_schema", "schema": shape}})
+        used = out.usage
+        rate_in, rate_out = PRICES[self.name]
+        self.spent += (used.input_tokens * rate_in + used.output_tokens * rate_out) / 1e6
+        data = None
+        if out.stop_reason == "end_turn":
+            data = json.loads(next(b.text for b in out.content if b.type == "text"))
+        return data, used.input_tokens + used.output_tokens
+
+
+class Scripted(Model):
     """Plays back a list of choices, or calls a function. For tests."""
     name = "scripted"
 
@@ -69,3 +115,7 @@ class Scripted:
         if choice not in options:
             raise ValueError(f"not an option: {choice}")
         return Reply(choice, "because", len(user) // 4, 0.0)
+
+
+def load(name, cap):
+    return Local(name) if str(name).endswith(".gguf") else Claude(name, cap)
