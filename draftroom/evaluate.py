@@ -78,7 +78,8 @@ def summarize(rows):
             "vs_rank": sum(diff) / len(diff),
             "vs_rank_95": _interval(diff),
             "same_pick_when_flipped": sum(g[0]["player"] == g[1]["player"] for g in games.values()) / len(games),
-            "picked_first_shown": sum(r["shown"] == 0 for r in flat) / len(flat),
+            "favorite": bank.LETTERS[max(range(4), key=lambda i: sum(r["shown"] == i for r in flat))],
+            "favorite_share": max(sum(r["shown"] == i for r in flat) for i in range(4)) / len(flat),
             "calls": sum(r["calls"] for r in flat) / len(flat),
             "tokens": sum(r["tokens"] for r in flat) / len(flat),
             "seconds": sum(r["seconds"] for r in flat) / len(flat),
@@ -91,7 +92,7 @@ NAMES = {"rank": "Best rank (no AI)", "history": "Best base rate (no AI)", "one_
 
 
 def table(summary):
-    lines = ["| Who picks | Hit rate | vs best rank (95% range) | Same pick when order flips | Picks first shown | Model calls | Seconds |",
+    lines = ["| Who picks | Hit rate | vs best rank (95% range) | Same pick when order flips | Most-picked letter (fair is 25%) | Model calls | Seconds |",
              "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for p in NAMES:
         if p not in summary:
@@ -100,7 +101,7 @@ def table(summary):
         lo, hi = s["vs_rank_95"]
         versus = "" if p == "rank" else f"{100 * s['vs_rank']:+.1f} ({100 * lo:+.1f} to {100 * hi:+.1f})"
         lines.append(f"| {NAMES[p]} | {100 * s['hit']:.1f}% | {versus} | {100 * s['same_pick_when_flipped']:.0f}% | "
-                     f"{100 * s['picked_first_shown']:.0f}% | {s['calls']:.1f} | {s['seconds']:.1f} |")
+                     f"{s['favorite']}, {100 * s['favorite_share']:.0f}% | {s['calls']:.1f} | {s['seconds']:.1f} |")
     return "\n".join(lines)
 
 

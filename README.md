@@ -34,7 +34,7 @@ The second rule beats the first by 7.8 points, with a 95% range of +0.0 to +15.5
 
 - **No names.** Players are letters. Prompts carry no name, school or draft year, because a model may have read how the career went. A [test](tests/test_cases.py) searches every prompt for them.
 - **No looking ahead.** The history tool only counts drafts before the one being decided.
-- **Every case is played twice**, with the four players in opposite orders. An agent that changes its pick is reacting to the list, not the players. The version of the panel this project replaces took the first name shown in all 12 of its cases.
+- **Every case is played twice**, with the four players in opposite orders. An agent that changes its pick is reacting to the list, not the players. The report also shows each agent's favorite letter. The version of the panel this project replaces took the first name shown in all 12 of its cases.
 - **Agents cannot answer off the menu.** Output is constrained to the legal choices, so a bad run is a bad decision and never a parsing error.
 - **Ranges, not only averages.** 219 cases is not many. Results carry a 95% range against the best-rank rule, resampled by case.
 - **Published runs are re-scored in CI.** Every decision is saved with its reasoning, and the tests recompute each result from the cases.
@@ -42,7 +42,25 @@ The second rule beats the first by 7.8 points, with a 95% range of +0.0 to +15.5
 
 ## Results
 
-No agent results are published yet. The first full run comes from the **Evaluate agents** workflow, and its table goes here whether the agents win or lose.
+**The agents lost.** None of them beat picking at random (51.5%), and all of them trail the base-rate rule by about 14 points, a gap well outside the noise. More agents bought nothing: the panel makes four calls to do no better than one.
+
+| Who picks | Hit rate | vs best rank (95% range) | Same pick when order flips | Most-picked letter (fair is 25%) | Model calls | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Best rank (no AI) | 55.7% |  | 100% | B, 26% | 0.0 | 0.0 |
+| Best base rate (no AI) | 63.5% | +7.8 (+0.0 to +15.5) | 100% | A, 26% | 0.0 | 0.0 |
+| One answer, all evidence | 49.8% | -5.9 (-11.6 to -0.2) | 32% | C, 44% | 1.0 | 12.0 |
+| Agent that picks its tools | 50.0% | -5.7 (-11.9 to +0.7) | 43% | C, 46% | 2.0 | 14.8 |
+| Three scouts and a manager | 48.9% | -6.8 (-13.0 to -0.9) | 26% | C, 44% | 4.0 | 31.4 |
+
+All 219 cases, twice each, with Qwen3.5 2B on [GitHub's machines](https://github.com/Jkrek/agentic-draft-room/actions/runs/51200936395). Every decision and its reasoning is in [results/full.jsonl](results/full.jsonl).
+
+Why they lost:
+
+- **They favor the letter C.** Each one picks C about 45% of the time, whoever is standing there. That is most of why their pick changes when the order flips.
+- **The agent finds the right evidence and cannot use it.** It looked up how similar past players turned out in 418 of 438 games, which is the evidence behind the best rule. It then took the player with the best record 111 times, about what chance would give. In its notes it calls 21 of 34 a better record than 12 of 13.
+- **Once it has looked, it stops.** It is allowed three lookups and never took a second.
+
+So the next changes to test are showing percentages instead of counts, and asking each question in more than one order before settling.
 
 ## Run it
 

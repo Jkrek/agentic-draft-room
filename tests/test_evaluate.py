@@ -14,9 +14,10 @@ def rows(script, policy="one_shot", n=30):
     return [{"model": "t", **evaluate.play(policy, c, f, Scripted(script))} for c in cases.load(n) for f in (0, 1)]
 
 
-def test_always_picking_the_first_name_is_caught():
-    s = evaluate.summarize(rows(lambda u, o: "A"))["one_shot"]
-    assert s["picked_first_shown"] == 1.0
+@pytest.mark.parametrize("letter", "ABCD")
+def test_a_favorite_letter_is_caught(letter):
+    s = evaluate.summarize(rows(lambda u, o: letter))["one_shot"]
+    assert (s["favorite"], s["favorite_share"]) == (letter, 1.0)
     assert s["same_pick_when_flipped"] == 0.0
 
 
