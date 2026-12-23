@@ -57,7 +57,7 @@ def test_the_gate_stops_a_worse_agent_and_passes_the_same_one():
     assert evaluate.gate(good, []) == ["the two runs have no cases in common"]
 
 
-@pytest.mark.parametrize("path", sorted(RESULTS.glob("*.jsonl")), ids=lambda p: p.stem)
+@pytest.mark.parametrize("path", sorted((p for p in RESULTS.glob("*.jsonl") if not p.stem.endswith("-names"))), ids=lambda p: p.stem)
 def test_recorded_runs_still_match_the_cases(path):
     """Re-scores every published decision, so a result cannot be edited by hand
     or left behind by a change to the cases."""

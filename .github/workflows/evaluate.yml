@@ -1,25 +1,36 @@
 name: Evaluate agents
-# Plays every case with a free model on GitHub's machines. Six machines take a
-# sixth each. The last job scores the whole run and compares it with the
-# published one.
+# Six machines take a sixth of the cases each. The last job scores the whole
+# run and compares it with the published one for the same model.
+#
+# Qwen is free. Claude needs an ANTHROPIC_API_KEY secret and only ever runs
+# when someone starts it by hand; `cap` is the most the whole run may spend.
 on:
   workflow_dispatch:
     inputs:
+      model:
+        type: choice
+        default: qwen3.5-2b
+        options: [qwen3.5-2b, claude-haiku-5-5, claude-sonnet-5-6, claude-opus-5-6]
       cases:
         description: How many cases (blank for all 219)
         required: false
+      cap:
+        description: Most dollars a Claude run may spend
+        default: '1.00'
   pull_request:
     paths: ['draftroom/policies.py', 'draftroom/tools.py', 'draftroom/models.py', 'data/**']
 permissions:
   contents: read
 concurrency:
-  group: evaluate-${{ github.ref }}
+  group: evaluate-${{ github.ref }}-${{ inputs.model || 'qwen3.5-2b' }}
   cancel-in-progress: true
 env:
-  MODEL_URL: https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf
-  MODEL_SHA256: aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223
+  MODEL: ${{ inputs.model || 'qwen3.5-2b' }}
   # A pull request plays 60 cases; a run started by hand plays what it was told.
   CASES: ${{ github.event_name == 'pull_request' && '60' || inputs.cases }}
+  CAP: ${{ inputs.cap || '0' }}
+  MODEL_URL: https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf
+  MODEL_SHA256: aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223
 jobs:
   play:
     runs-on: ubuntu-latest
@@ -32,20 +43,32 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build llama.cpp for this machine
-        run: CMAKE_ARGS="-DGGML_NATIVE=ON" pip install --no-binary llama-cpp-python -e '.[local]'
-      - name: Fetch the model and check it is the one we tested
+      - name: Build llama.cpp for this machine and fetch Qwen
+        if: startsWith(env.MODEL, 'qwen')
         run: |
+          CMAKE_ARGS="-DGGML_NATIVE=ON" pip install --no-binary llama-cpp-python -e '.[local]'
           curl --fail --location --retry 3 --silent --show-error -o "$RUNNER_TEMP/Qwen3.5-2B-Q4_K_M.gguf" "$MODEL_URL"
           echo "$MODEL_SHA256  $RUNNER_TEMP/Qwen3.5-2B-Q4_K_M.gguf" | sha256sum -c -
-      - name: Play
+          echo "WHO=$RUNNER_TEMP/Qwen3.5-2B-Q4_K_M.gguf" >> "$GITHUB_ENV"
+      - name: Install the Claude client
+        if: startsWith(env.MODEL, 'claude')
         run: |
-          python -m draftroom.evaluate run --model "$RUNNER_TEMP/Qwen3.5-2B-Q4_K_M.gguf" \
-            --out "shard-${{ matrix.shard }}.jsonl" --shard "${{ matrix.shard }}/6" ${CASES:+--cases "$CASES"}
+          pip install -e '.[claude]'
+          echo "WHO=$MODEL" >> "$GITHUB_ENV"
+      - name: Play
+        env:
+          ANTHROPIC_API_KEY: ${{ startsWith(inputs.model, 'claude') && secrets.ANTHROPIC_API_KEY || '' }}
+        run: |
+          case "$MODEL" in claude*) names="--names names-${{ matrix.shard }}.jsonl" ;; *) names="" ;; esac
+          python -m draftroom.evaluate run --model "$WHO" --cap "$(python -c "print($CAP / 6)")" \
+            --out "games-${{ matrix.shard }}.jsonl" --shard ${{ matrix.shard }}/6 ${CASES:+--cases "$CASES"} $names
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: shard-${{ matrix.shard }}
-          path: shard-${{ matrix.shard }}.jsonl
+          path: |
+            games-*.jsonl
+            names-*.jsonl
   score:
     needs: play
     runs-on: ubuntu-latest
@@ -60,14 +83,20 @@ jobs:
           merge-multiple: true
       - name: Score
         run: |
-          cat shard-*.jsonl > full.jsonl
-          python -m draftroom.evaluate report full.jsonl | tee full.md >> "$GITHUB_STEP_SUMMARY"
+          mkdir out
+          cat games-*.jsonl > "out/$MODEL.jsonl"
+          names=""
+          if ls names-*.jsonl > /dev/null 2>&1; then
+            cat names-*.jsonl > "out/$MODEL-names.jsonl"
+            names="--names out/$MODEL-names.jsonl"
+          fi
+          python -m draftroom.evaluate report "out/$MODEL.jsonl" $names | tee "out/$MODEL.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: results
-          path: |
-            full.jsonl
-            full.md
+          path: out/
       - name: No worse than the published run
-        if: hashFiles('results/full.jsonl') != ''
-        run: python -m draftroom.evaluate gate results/full.jsonl full.jsonl
+        run: |
+          if [ -f "results/$MODEL.jsonl" ]; then
+            python -m draftroom.evaluate gate "results/$MODEL.jsonl" "out/$MODEL.jsonl"
+          fi

@@ -1,8 +1,10 @@
 """Run policies on past decisions and score them.
 
   python -m draftroom.evaluate run --model model.gguf --cases 60
-  python -m draftroom.evaluate report results/qwen.jsonl
-  python -m draftroom.evaluate gate results/qwen.jsonl new.jsonl
+  python -m draftroom.evaluate run --model claude-haiku-5-5 --cap 1.00
+  python -m draftroom.evaluate recognize --model claude-haiku-5-5 --out names.jsonl
+  python -m draftroom.evaluate report run.jsonl [--names names.jsonl]
+  python -m draftroom.evaluate gate old.jsonl new.jsonl
 
 Every case is played twice with the four players in opposite orders. One line
 is written per decision, and a stopped run picks up where it left off.
@@ -15,6 +17,8 @@ from collections import defaultdict
 from pathlib import Path
 
 from . import cases as bank
+from . import recognize
+from .models import BudgetReached, load
 from .policies import AGENTS, BASELINES, POLICIES
 
 
@@ -32,7 +36,12 @@ def run(model, out, limit=None, policies=tuple(AGENTS), shard=(1, 1), log=print)
     todo = [(p, c, f) for c in bank.load(limit)[shard[0] - 1::shard[1]] for p in policies for f in (0, 1) if (c.id, p, f) not in done]
     with out.open("a", encoding="utf-8") as fh:
         for i, (p, c, f) in enumerate(todo, 1):
-            fh.write(json.dumps({"model": model.name, **play(p, c, f, model)}) + "\n")
+            try:
+                row = play(p, c, f, model)
+            except BudgetReached as stop:
+                log(f"Stopped at {i - 1}/{len(todo)}: {stop}", flush=True)
+                break
+            fh.write(json.dumps({"model": model.name, **row}) + "\n")
             fh.flush()
             if i % 30 == 0 or i == len(todo):
                 log(f"{i}/{len(todo)}", flush=True)
@@ -123,27 +132,50 @@ def gate(old, new):
     return problems
 
 
+def report(rows, names=()):
+    """The table, and a second one without the cases the model recognized."""
+    text = table(summarize(rows))
+    if names:
+        known = recognize.known_cases(names)
+        named = sum(r["known"] for r in names)
+        text += f"\n\nThe model could name {named} of the {len(names)} players it was shown, in {len(known)} of {len({r['case'] for r in names})} cases."
+        rest = [r for r in rows if r["case"] not in known]
+        if known and rest:
+            text += f" Without those cases:\n\n{table(summarize(rest))}"
+    return text
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    r = sub.add_parser("run")
-    r.add_argument("--model", required=True)
-    r.add_argument("--out", default="results/run.jsonl")
-    r.add_argument("--cases", type=int)
-    r.add_argument("--policy", action="append", choices=list(AGENTS))
-    r.add_argument("--shard", default="1/1", help="e.g. 2/6")
+    for cmd in ("run", "recognize"):
+        p = sub.add_parser(cmd)
+        p.add_argument("--model", required=True, help="a .gguf file, or a Claude model name")
+        p.add_argument("--cap", type=float, default=1.0, help="most dollars a Claude run may spend")
+        p.add_argument("--out", default=f"results/{cmd}.jsonl")
+        p.add_argument("--cases", type=int)
+        p.add_argument("--shard", default="1/1", help="e.g. 2/6")
+        if cmd == "run":
+            p.add_argument("--policy", action="append", choices=list(AGENTS))
+            p.add_argument("--names", help="then ask who the players are, with what is left of the cap, and save it here")
     p = sub.add_parser("report")
     p.add_argument("runs", nargs="+")
-    g = sub.add_parser("gate")
-    g.add_argument("old")
-    g.add_argument("new")
+    p.add_argument("--names")
+    p = sub.add_parser("gate")
+    p.add_argument("old")
+    p.add_argument("new")
     a = ap.parse_args(argv)
-    if a.cmd == "run":
-        from .models import Local
-        run(Local(a.model), a.out, a.cases, a.policy or tuple(AGENTS), tuple(map(int, a.shard.split("/"))))
-        print(table(summarize(read(a.out))))
+    if a.cmd in ("run", "recognize"):
+        model, shard = load(a.model, a.cap), tuple(map(int, a.shard.split("/")))
+        if a.cmd == "run":
+            run(model, a.out, a.cases, a.policy or tuple(AGENTS), shard)
+            if a.names:
+                recognize.run(model, a.names, a.cases, shard)
+        else:
+            recognize.run(model, a.out, a.cases, shard)
+        print(f"${model.spent:.4f} spent")
     elif a.cmd == "report":
-        print(table(summarize([row for path in a.runs for row in read(path)])))
+        print(report([row for path in a.runs for row in read(path)], read(a.names) if a.names else ()))
     else:
         problems = gate(read(a.old), read(a.new))
         print("\n".join(problems) or "No worse than before.")
