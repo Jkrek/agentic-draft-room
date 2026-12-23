@@ -54,6 +54,7 @@ def test_the_gate_stops_a_worse_agent_and_passes_the_same_one():
     good, bad = rows(best), rows(lambda u, o: "A")
     assert evaluate.gate(good, good) == []
     assert any("flipped" in p for p in evaluate.gate(good, bad))
+    assert evaluate.gate(good, rows(lambda u, o: o[-1], "agent", 3)) == []  # a new agent: nothing published yet
     assert evaluate.gate(good, []) == ["the two runs have no cases in common"]
 
 
