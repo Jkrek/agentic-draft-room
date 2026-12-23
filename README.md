@@ -43,7 +43,23 @@ The second rule beats the first by 7.8 points, with a 95% range of +0.0 to +15.5
 
 ## Results
 
-**The agents lost.** None of them beat picking at random (51.5%), and all of them trail the base-rate rule by about 14 points, a gap well outside the noise. More agents bought nothing: the panel makes four calls to do no better than one.
+**Tools beat more agents.** On Claude Haiku 5.5, the agent that chooses what to look up hit 65.5%, about 10 points better than taking the best-ranked player, and better than the panel and the single answer. The panel makes twice as many calls and does no better than draft rank.
+
+**It won by finding the simple rule, not by out-scouting it.** In all 438 games it looked up how similar past players turned out, and in 406 it took the one with the best record. That is the base-rate rule, and the agent is not measurably better than it (+2.1 points, 95% range -1.6 to +5.7).
+
+### Claude Haiku 5.5
+
+| Who picks | Hit rate | vs best rank (95% range) | Same pick when order flips | Most-picked letter (fair is 25%) | Model calls | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Best rank (no AI) | 55.7% |  | 100% | B, 26% | 0.0 | 0.0 |
+| Best base rate (no AI) | 63.5% | +7.8 (+0.0 to +15.5) | 100% | A, 26% | 0.0 | 0.0 |
+| One answer, all evidence | 55.7% | +0.0 (-7.1 to +7.3) | 63% | A, 27% | 1.0 | 1.5 |
+| Agent that picks its tools | 65.5% | +9.8 (+2.5 to +17.1) | 90% | A, 27% | 2.0 | 2.2 |
+| Three scouts and a manager | 55.3% | -0.5 (-4.6 to +3.7) | 69% | B, 28% | 4.0 | 7.2 |
+
+[The run](https://github.com/Jkrek/agentic-draft-room/actions/runs/51235303439) cost $0.56.
+
+### Qwen3.5 2B, free, on a CPU
 
 | Who picks | Hit rate | vs best rank (95% range) | Same pick when order flips | Most-picked letter (fair is 25%) | Model calls | Seconds |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -53,15 +69,16 @@ The second rule beats the first by 7.8 points, with a 95% range of +0.0 to +15.5
 | Agent that picks its tools | 50.0% | -5.7 (-11.9 to +0.7) | 43% | C, 46% | 2.0 | 14.8 |
 | Three scouts and a manager | 48.9% | -6.8 (-13.0 to -0.9) | 26% | C, 44% | 4.0 | 31.4 |
 
-All 219 cases, twice each, with Qwen3.5 2B on [GitHub's machines](https://github.com/Jkrek/agentic-draft-room/actions/runs/51200936395). Every decision and its reasoning is in [results/qwen3.5-2b.jsonl](results/qwen3.5-2b.jsonl).
+[The run](https://github.com/Jkrek/agentic-draft-room/actions/runs/51200936395). None of these beat picking at random (51.5%).
 
-Why they lost:
+### What the two runs show
 
-- **They favor the letter C.** Each one picks C about 45% of the time, whoever is standing there. That is most of why their pick changes when the order flips.
-- **The agent finds the right evidence and cannot use it.** It looked up how similar past players turned out in 418 of 438 games, which is the evidence behind the best rule. It then took the player with the best record 111 times, about what chance would give. In its notes it calls 21 of 34 a better record than 12 of 13.
-- **Once it has looked, it stops.** It is allowed three lookups and never took a second.
+- **More evidence made the answer worse.** The single answer sees the same history as the agent, plus everything else, and takes the best record in 231 of 438 games instead of 406. The agent wins by reading one page.
+- **The panel is held back by its weakest scouts.** On Haiku the historian alone hits 62.6%, the testing scout 52.1% and the tape scout 46.8%. The manager sides with the historian only about half the time.
+- **The small model could not use what it found.** Qwen's agent looked up the same history in 418 games and took the best record in 111, about what chance gives. It also picked the letter C 46% of the time. Haiku has no favorite letter, and keeps its pick 90% of the time when the order flips.
+- **Haiku was not remembering.** Shown every fact, it named 9 of the 876 players, in 7 cases. Without those cases the agent hits 64.4%, still about 10 points ahead of draft rank.
 
-So the next changes to test are showing percentages instead of counts, and asking each question in more than one order before settling.
+Every decision and its reasoning is in [results/](results).
 
 ## Run it
 
