@@ -79,13 +79,14 @@ PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.0, 10.0), "c
 def clean_key(key):
     """The key without anything a paste can add. Says what is wrong with one
     that cannot work, and never repeats any of it: logs here are public."""
-    inside = re.search(r"sk-ant-api\d\d-[\w-]{80,}", key)  # with anything pasted around it
+    inside = re.search(r"sk-ant-(?!oat|admin|sid)[\w-]{70,}", key)  # with anything pasted around it
     if inside:
         return inside.group()
     key = key.strip()
     looks_like = {"sk-ant-oat": "a Claude subscription token", "sk-ant-admin": "an admin key, which cannot call Claude",
                   "apikey_": "the key's ID", "wrkspc_": "a workspace ID", "org_": "an organization ID", "user_": "a user ID",
-                  "gh": "a GitHub token", "github_": "a GitHub token", "sk-ant-": "another kind of Anthropic key", "sk-": "a key from another company, such as OpenAI",
+                  "gh": "a GitHub token", "github_": "a GitHub token", "sk-ant-sid": "a sign-in session, which should be kept private: sign out of claude.ai to cancel it",
+                  "sk-": "a key from another company, such as OpenAI",
                   "aiza": "a Google key", "xai-": "an xAI key", "gsk_": "a Groq key", "hf_": "a Hugging Face token", "http": "a web address"}
     if not key:
         problem = "it is empty"
@@ -93,11 +94,11 @@ def clean_key(key):
         problem = "it has a space or line break inside it, so it is a phrase or more than one thing"
     elif "..." in key or "\u2026" in key or "*" in key:
         problem = "it is the shortened version from the keys list, not the full key"
-    elif not key.startswith("sk-ant-api"):
+    elif not key.startswith("sk-ant-") or key.startswith(("sk-ant-oat", "sk-ant-admin", "sk-ant-sid")):
         kind = next((what for start, what in looks_like.items() if key.lower().startswith(start)), None)
         size = "much shorter than" if len(key) < 80 else "about as long as" if len(key) < 130 else "much longer than"
-        problem = f"it looks like {kind}" if kind else f"sk-ant-api is nowhere in it, and it is {size} a real key"
-    elif len(key) < 80:
+        problem = f"it looks like {kind}" if kind else f"sk-ant- is nowhere in it, and it is {size} a real key"
+    elif len(key) < 77:
         problem = "it is too short, so part of it is missing"
     else:
         problem = ""

@@ -74,8 +74,10 @@ def test_recognized_cases_are_scored_apart(tmp_path):
 def test_a_pasted_key_is_cleaned_and_a_bad_one_is_explained_without_showing_it():
     good = "sk-ant-api03-" + "x" * 95
     assert clean_key(f" {good}\n") == clean_key(f'export ANTHROPIC_API_KEY="{good}"') == clean_key(f"my key: {good}") == good
+    newer = "sk-ant-other01-" + "x" * 90  # the docs only promise sk-ant-
+    assert clean_key(newer) == newer
     for bad, why in [("", "empty"), ("sk-ant-oat01-SECRET", "subscription"), ("SECRET", "much shorter"), ("apikey_01SECRET", "ID"), ("sk-ant-api03-R2D...SECRET", "shortened"),
-                     ("sk-ant-api03-SECRET", "too short"), ("sk-ant-api03-SEC RET", "space"), ("sk-SECRET", "another company")]:
+                     ("sk-ant-api03-SECRET", "too short"), ("sk-ant-api03-SEC RET", "space"), ("sk-SECRET", "another company"), ("sk-ant-sid01-SECRET" + "x" * 90, "session")]:
         with pytest.raises(SystemExit) as e:
             clean_key(bad)
         assert why in str(e.value) and "SECRET" not in str(e.value) and "RET" not in str(e.value).replace("SECRET", "")
