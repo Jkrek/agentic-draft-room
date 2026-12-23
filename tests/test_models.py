@@ -5,7 +5,7 @@ import pytest
 from anthropic import Anthropic
 
 from draftroom import cases, evaluate, policies, recognize
-from draftroom.models import BudgetReached, Claude
+from draftroom.models import BudgetReached, Claude, clean_key
 
 
 def fake(reply, tokens=(1000, 100), stop="end_turn", sent=None):
@@ -69,3 +69,13 @@ def test_recognized_cases_are_scored_apart(tmp_path):
     assert not any(n in body["messages"][0]["content"] for body in sent for n in who)  # it was not told
     rows = [evaluate.play("rank", c, f, None) | {"policy": "one_shot"} for c in (first, second) for f in (0, 1)]
     assert "Without those cases" in evaluate.report(rows, names)
+
+
+def test_a_pasted_key_is_cleaned_and_a_bad_one_is_explained_without_showing_it():
+    good = "sk-ant-api03-" + "x" * 95
+    assert clean_key(f" {good}\n") == clean_key(f'ANTHROPIC_API_KEY="{good}"') == good
+    for bad, why in [("", "empty"), ("sk-ant-oat01-SECRET", "subscription"), ("SECRET", "does not start"),
+                     ("sk-ant-api03-SECRET", "too short"), ("sk-ant-api03-SEC RET", "space")]:
+        with pytest.raises(SystemExit) as e:
+            clean_key(bad)
+        assert why in str(e.value) and "SECRET" not in str(e.value) and "RET" not in str(e.value).replace("SECRET", "")

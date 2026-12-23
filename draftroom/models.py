@@ -4,6 +4,7 @@
 return anything else, so a bad run is a bad decision, not a parsing error.
 """
 import json
+import os
 import time
 from dataclasses import dataclass
 
@@ -74,6 +75,20 @@ class Local(Model):
 PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.0, 10.0), "claude-opus-5-6": (4.0, 20.0)}
 
 
+def clean_key(key):
+    """The key without anything a paste can add. Says what is wrong with one
+    that cannot work, and never repeats any of it: logs here are public."""
+    key = key.strip().removeprefix("ANTHROPIC_API_KEY=").strip("\"' \n")
+    problem = ("it is empty" if not key
+               else "it has a space or line break inside it" if any(c.isspace() for c in key)
+               else "it is a Claude subscription token, not an API key" if key.startswith("sk-ant-oat")
+               else "it does not start with sk-ant-api" if not key.startswith("sk-ant-api")
+               else "it is too short, so part of it is missing" if len(key) < 80 else "")
+    if problem:
+        raise SystemExit(f"ANTHROPIC_API_KEY cannot be used: {problem}. Get one at https://platform.claude.com/settings/keys")
+    return key
+
+
 class Claude(Model):
     """Claude through the API, with your key in ANTHROPIC_API_KEY. Stops when
     it has spent `cap` dollars. Answers can differ from run to run."""
@@ -83,7 +98,7 @@ class Claude(Model):
             raise ValueError(f"no price on file for {name}; add it to PRICES so the cap works")
         if client is None:
             from anthropic import Anthropic
-            client = Anthropic(max_retries=6)
+            client = Anthropic(api_key=clean_key(os.environ.get("ANTHROPIC_API_KEY", "")), max_retries=6)
         self.name, self.cap, self.client = name, cap, client
 
     def json(self, system, user, shape):
