@@ -62,7 +62,7 @@ def test_recognized_cases_are_scored_apart(tmp_path):
     who = {first.reveal(0)["name"]}
     out = tmp_path / "n.jsonl"
     sent = []
-    m = Claude("claude-haiku-5-5", 1, fake(json.dumps({"name": first.reveal(0)["name"]}), sent=sent))
+    m = Claude("claude-haiku-5-5", 1, fake(json.dumps(dict.fromkeys("ABCD", first.reveal(0)["name"])), sent=sent))
     recognize.run(m, out, 2)
     names = evaluate.read(out)
     assert len(names) == 8 and recognize.known_cases(names) == {first.id}

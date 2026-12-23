@@ -58,9 +58,9 @@ class Local(Model):
         self.llm = Llama(model_path=str(path), n_ctx=4096, n_threads=threads, seed=7, verbose=False)
 
     def json(self, system, user, shape):
-        for key in ("why", "name"):
-            if key in shape["properties"]:
-                shape["properties"][key]["maxLength"] = 200
+        for field in shape["properties"].values():
+            if "enum" not in field:
+                field["maxLength"] = 200
         out = self.llm.create_chat_completion(
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             response_format={"type": "json_object", "schema": shape}, temperature=0, max_tokens=160)

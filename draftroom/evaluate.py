@@ -138,7 +138,7 @@ def report(rows, names=()):
     if names:
         known = recognize.known_cases(names)
         named = sum(r["known"] for r in names)
-        text += f"\n\nThe model could name {named} of the {len(names)} players it was shown, in {len(known)} cases."
+        text += f"\n\nThe model could name {named} of the {len(names)} players it was shown, in {len(known)} of {len({r['case'] for r in names})} cases."
         rest = [r for r in rows if r["case"] not in known]
         if known and rest:
             text += f" Without those cases:\n\n{table(summarize(rest))}"
@@ -157,6 +157,7 @@ def main(argv=None):
         p.add_argument("--shard", default="1/1", help="e.g. 2/6")
         if cmd == "run":
             p.add_argument("--policy", action="append", choices=list(AGENTS))
+            p.add_argument("--names", help="then ask who the players are, with what is left of the cap, and save it here")
     p = sub.add_parser("report")
     p.add_argument("runs", nargs="+")
     p.add_argument("--names")
@@ -168,9 +169,11 @@ def main(argv=None):
         model, shard = load(a.model, a.cap), tuple(map(int, a.shard.split("/")))
         if a.cmd == "run":
             run(model, a.out, a.cases, a.policy or tuple(AGENTS), shard)
+            if a.names:
+                recognize.run(model, a.names, a.cases, shard)
         else:
             recognize.run(model, a.out, a.cases, shard)
-        print(f"${model.spent:.2f} spent")
+        print(f"${model.spent:.4f} spent")
     elif a.cmd == "report":
         print(report([row for path in a.runs for row in read(path)], read(a.names) if a.names else ()))
     else:

@@ -59,14 +59,9 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ startsWith(inputs.model, 'claude') && secrets.ANTHROPIC_API_KEY || '' }}
         run: |
-          # An eighth of the budget is for asking who the players are; the rest is for the games.
-          games=$(python -c "print($CAP * 7 / 8 / 6)")
-          names=$(python -c "print($CAP / 8 / 6)")
-          part="--shard ${{ matrix.shard }}/6 ${CASES:+--cases $CASES}"
-          python -m draftroom.evaluate run --model "$WHO" --cap "$games" --out "games-${{ matrix.shard }}.jsonl" $part
-          case "$MODEL" in claude*)
-            python -m draftroom.evaluate recognize --model "$WHO" --cap "$names" --out "names-${{ matrix.shard }}.jsonl" $part ;;
-          esac
+          case "$MODEL" in claude*) names="--names names-${{ matrix.shard }}.jsonl" ;; *) names="" ;; esac
+          python -m draftroom.evaluate run --model "$WHO" --cap "$(python -c "print($CAP / 6)")" \
+            --out "games-${{ matrix.shard }}.jsonl" --shard ${{ matrix.shard }}/6 ${CASES:+--cases "$CASES"} $names
       - uses: actions/upload-artifact@v4
         if: always()
         with:
