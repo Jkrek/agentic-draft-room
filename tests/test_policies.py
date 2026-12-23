@@ -49,3 +49,12 @@ def test_baselines_ignore_the_order():
         a, b = cases.orders(c)
         for p in policies.BASELINES.values():
             assert a.order[p(a).pick] == b.order[p(b).pick]
+
+
+def test_only_the_new_agent_is_offered_the_new_tool(case):
+    pick = lambda user, options: options[0]
+    old, new = Scripted(pick), Scripted(pick)
+    policies.agent(case, old)
+    policies.agent_similar(case, new)
+    assert "look:similar" not in old.seen[0][2]
+    assert "look:similar" in new.seen[0][2]

@@ -96,8 +96,9 @@ def summarize(rows):
     return out
 
 
-NAMES = {"rank": "Best rank (no AI)", "history": "Best base rate (no AI)", "one_shot": "One answer, all evidence",
-         "agent": "Agent that picks its tools", "panel": "Three scouts and a manager"}
+NAMES = {"rank": "Best rank (no AI)", "history": "Best base rate (no AI)", "similar": "Best record among similar players (no AI)",
+         "one_shot": "One answer, all evidence",
+         "agent": "Agent that picks its tools", "agent_similar": "The same agent, plus similar players", "panel": "Three scouts and a manager"}
 
 
 def table(summary):
@@ -119,6 +120,8 @@ HIT_DROP, FLIP_DROP = 0.05, 0.05
 
 def gate(old, new):
     """Reasons the new run is worse than the old one, on the cases both played."""
+    if new and not {r["policy"] for r in old} & {r["policy"] for r in new}:
+        return []  # a new agent has nothing to be worse than
     shared = {(r["case"], r["policy"]) for r in old} & {(r["case"], r["policy"]) for r in new}
     a = summarize([r for r in old if (r["case"], r["policy"]) in shared])
     b = summarize([r for r in new if (r["case"], r["policy"]) in shared])

@@ -12,7 +12,7 @@ Does giving a model tools, or more agents, make it decide better? Or does it onl
 
 Each case is four players who were ranked next to each other before the 2010 to 2021 drafts. At least one became a success (a Pro Bowl, three seasons as a starter, or 30 career Approximate Value) and at least one did not. The agent picks one.
 
-This is hard on purpose. Two rules with no AI in them set the bar:
+This is hard on purpose. Rules with no AI in them set the bar:
 
 | Rule | Hit rate on all 219 |
 | --- | ---: |
@@ -53,6 +53,7 @@ The second rule beats the first by 7.8 points, with a 95% range of +0.0 to +15.5
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Best rank (no AI) | 55.7% |  | 100% | B, 26% | 0.0 | 0.0 |
 | Best base rate (no AI) | 63.5% | +7.8 (+0.0 to +15.5) | 100% | A, 26% | 0.0 | 0.0 |
+| Best record among similar players (no AI) | 63.9% | +8.2 (+0.5 to +16.0) | 100% | B, 26% | 0.0 | 0.0 |
 | One answer, all evidence | 55.7% | +0.0 (-7.1 to +7.3) | 63% | A, 27% | 1.0 | 1.5 |
 | Agent that picks its tools | 65.5% | +9.8 (+2.5 to +17.1) | 90% | A, 27% | 2.0 | 2.2 |
 | Three scouts and a manager | 55.3% | -0.5 (-4.6 to +3.7) | 69% | B, 28% | 4.0 | 7.2 |
@@ -65,6 +66,7 @@ The second rule beats the first by 7.8 points, with a 95% range of +0.0 to +15.5
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Best rank (no AI) | 55.7% |  | 100% | B, 26% | 0.0 | 0.0 |
 | Best base rate (no AI) | 63.5% | +7.8 (+0.0 to +15.5) | 100% | A, 26% | 0.0 | 0.0 |
+| Best record among similar players (no AI) | 63.9% | +8.2 (+0.5 to +16.0) | 100% | B, 26% | 0.0 | 0.0 |
 | One answer, all evidence | 49.8% | -5.9 (-11.6 to -0.2) | 32% | C, 44% | 1.0 | 12.0 |
 | Agent that picks its tools | 50.0% | -5.7 (-11.9 to +0.7) | 43% | C, 46% | 2.0 | 14.8 |
 | Three scouts and a manager | 48.9% | -6.8 (-13.0 to -0.9) | 26% | C, 44% | 4.0 | 31.4 |
@@ -77,6 +79,16 @@ The second rule beats the first by 7.8 points, with a 95% range of +0.0 to +15.5
 - **The panel is held back by its weakest scouts.** On Haiku the historian alone hits 62.6%, the testing scout 52.1% and the tape scout 46.8%. The manager sides with the historian only about half the time.
 - **The small model could not use what it found.** Qwen's agent looked up the same history in 418 games and took the best record in 111, about what chance gives. It also picked the letter C 46% of the time. Haiku has no favorite letter, and keeps its pick 90% of the time when the order flips.
 - **Haiku was not remembering.** Shown every fact, it named 9 of the 876 players, in 7 cases. Without those cases the agent hits 64.4%, still about 10 points ahead of draft rank.
+
+### A better lookup did not help
+
+If the agent wins by finding the right page, does a better page make it win by more? The `similar` tool finds the 40 earlier players most like each prospect in rank, college production, recruiting and age. Its recipe was chosen on 827 players who are in no case, so it was never fitted to this test.
+
+- **Used on its own, with no AI, it hits 63.9%.** The position-and-rank rule hits 63.5%. A handful of regressions on every fact in the data landed between 62% and 67%. That looks like about as far as this data goes.
+- **The agent with one more tool hit 61.2%**, against 65.5% without it (-4.3 points, 95% range -9.8 to +1.1, so not a sure loss, but no gain).
+- **It treated the two histories as alternatives.** In 437 of 438 games it opened one and never the other. Which one depended partly on the order of the names, and its pick held up in 73% of flips instead of 90%.
+
+[The run](https://github.com/Jkrek/agentic-draft-room/actions/runs/51250244485) cost $0.10.
 
 Every decision and its reasoning is in [results/](results).
 
