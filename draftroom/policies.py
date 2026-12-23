@@ -52,12 +52,17 @@ def one_shot(case, model):
     return d
 
 
-def agent(case, model):
+def similar(case, model=None):
+    """Take the player whose 40 most similar predecessors did best."""
+    return Decision(max(range(4), key=lambda i: (case.players[i]["similar"][0], -case.players[i]["rank"])))
+
+
+def agent(case, model, menu_of=tools.TOOLS):
     """Decides what to look up, reads it, and picks when it has seen enough."""
     d, seen, notes = Decision(-1), [], tools.opening(case)
     while True:
-        left = [t for t in tools.TOOLS if t not in seen] if len(seen) < MAX_LOOKS else []
-        menu = "".join(f"\nlook:{t} = {tools.TOOLS[t][0]}" for t in left)
+        left = [t for t in menu_of if t not in seen] if len(seen) < MAX_LOOKS else []
+        menu = "".join(f"\nlook:{t} = {menu_of[t][0]}" for t in left)
         picks = [f"pick:{a}" for a in LETTERS]
         if not seen:  # small models pick on rank alone unless the first move is to look
             ask, options = f"{notes}\n\nWhat do you want to look up first?{menu}", [f"look:{t}" for t in left]
@@ -72,7 +77,12 @@ def agent(case, model):
             d.pick = LETTERS.index(what)
             return d
         seen.append(what)
-        notes += f"\n\n{tools.TOOLS[what][0].capitalize()}\n{tools.run(what, case)}"
+        notes += f"\n\n{menu_of[what][0].capitalize()}\n{tools.run(what, case)}"
+
+
+def agent_similar(case, model):
+    """The same agent with one more tool on its menu."""
+    return agent(case, model, {**tools.TOOLS, **tools.EXTRA})
 
 
 SCOUTS = {"Tape scout": ("final_season", "career"), "Testing scout": ("testing", "background"), "Historian": ("history", "recruiting")}
@@ -91,6 +101,6 @@ def panel(case, model):
     return d
 
 
-BASELINES = {"rank": rank, "history": history}
-AGENTS = {"one_shot": one_shot, "agent": agent, "panel": panel}
+BASELINES = {"rank": rank, "history": history, "similar": similar}
+AGENTS = {"one_shot": one_shot, "agent": agent, "panel": panel, "agent_similar": agent_similar}
 POLICIES = {**BASELINES, **AGENTS}

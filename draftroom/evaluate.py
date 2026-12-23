@@ -96,8 +96,9 @@ def summarize(rows):
     return out
 
 
-NAMES = {"rank": "Best rank (no AI)", "history": "Best base rate (no AI)", "one_shot": "One answer, all evidence",
-         "agent": "Agent that picks its tools", "panel": "Three scouts and a manager"}
+NAMES = {"rank": "Best rank (no AI)", "history": "Best base rate (no AI)", "similar": "Best record among similar players (no AI)",
+         "one_shot": "One answer, all evidence",
+         "agent": "Agent that picks its tools", "agent_similar": "The same agent, plus similar players", "panel": "Three scouts and a manager"}
 
 
 def table(summary):

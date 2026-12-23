@@ -14,6 +14,11 @@ on:
       cases:
         description: How many cases (blank for all 219)
         required: false
+      policy:
+        type: choice
+        description: Which agent (all of them, or one)
+        default: all
+        options: [all, one_shot, agent, panel, agent_similar]
       cap:
         description: Most dollars a Claude run may spend
         default: '1.00'
@@ -29,6 +34,7 @@ env:
   # A pull request plays 60 cases; a run started by hand plays what it was told.
   CASES: ${{ github.event_name == 'pull_request' && '60' || inputs.cases }}
   CAP: ${{ inputs.cap || '0' }}
+  POLICY: ${{ inputs.policy || 'all' }}
   MODEL_URL: https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf
   MODEL_SHA256: aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223
 jobs:
@@ -59,9 +65,11 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ startsWith(inputs.model, 'claude') && secrets.ANTHROPIC_API_KEY || '' }}
         run: |
-          case "$MODEL" in claude*) names="--names names-${{ matrix.shard }}.jsonl" ;; *) names="" ;; esac
+          # Who the players are only needs asking once per model.
+          case "$MODEL-$POLICY" in claude*-all) names="--names names-${{ matrix.shard }}.jsonl" ;; *) names="" ;; esac
+          if [ "$POLICY" = all ]; then policy=""; else policy="--policy $POLICY"; fi
           python -m draftroom.evaluate run --model "$WHO" --cap "$(python -c "print($CAP / 6)")" \
-            --out "games-${{ matrix.shard }}.jsonl" --shard ${{ matrix.shard }}/6 ${CASES:+--cases "$CASES"} $names
+            --out "games-${{ matrix.shard }}.jsonl" --shard ${{ matrix.shard }}/6 ${CASES:+--cases "$CASES"} $policy $names
       - uses: actions/upload-artifact@v4
         if: always()
         with:

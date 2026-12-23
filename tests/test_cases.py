@@ -1,4 +1,6 @@
+import importlib.util
 import json
+from pathlib import Path
 
 from draftroom import cases, tools
 from draftroom.policies import POLICIES
@@ -51,3 +53,19 @@ def test_the_data_file_keeps_answers_apart_from_evidence():
     for c in json.loads(cases.DATA.read_text())["cases"]:
         for p in c["players"]:
             assert not {"name", "college", "success", "career_av", "draft_pick"} & set(p)
+
+
+def test_similar_players_come_from_earlier_drafts_only():
+    path = Path(__file__).resolve().parents[1] / "scripts" / "build_cases.py"
+    spec = importlib.util.spec_from_file_location("build_cases", path)
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+
+    def man(year, hit):
+        row = dict.fromkeys(build.PRODUCTION, "")
+        return row | {"draft_year": str(year), "position": "WR", "consensus_rank": "20", "nfl_success": str(hit),
+                      "rec_rating": "", "years_in_college": ""}
+    past = [man(2009, 1) for _ in range(45)]
+    now = man(2010, 0)
+    later = [man(2011, 0) for _ in range(45)]
+    assert build.similar([*past, now, *later])[id(now)] == [40, 40]  # all successes: no 2010 or 2011 player counted

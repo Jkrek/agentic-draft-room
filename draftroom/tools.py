@@ -29,8 +29,16 @@ TOOLS = {
 }
 
 
+# Built later, for the agent that gets one more tool. Kept out of TOOLS so the
+# published runs of the other agents stay comparable.
+EXTRA = {
+    "similar": ("how the 40 most similar past players turned out, matched on rank, college production, recruiting and age",
+                lambda c: [f"{won} of {n} succeeded ({won / n:.0%})" for won, n in (p["similar"] for p in c.players)]),
+}
+
+
 def run(name, case):
-    return "\n".join(f"{a}: {line}" for a, line in zip(LETTERS, TOOLS[name][1](case)))
+    return "\n".join(f"{a}: {line}" for a, line in zip(LETTERS, {**TOOLS, **EXTRA}[name][1](case)))
 
 
 def opening(case):
