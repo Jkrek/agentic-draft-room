@@ -79,11 +79,23 @@ def clean_key(key):
     """The key without anything a paste can add. Says what is wrong with one
     that cannot work, and never repeats any of it: logs here are public."""
     key = key.strip().removeprefix("ANTHROPIC_API_KEY=").strip("\"' \n")
-    problem = ("it is empty" if not key
-               else "it has a space or line break inside it" if any(c.isspace() for c in key)
-               else "it is a Claude subscription token, not an API key" if key.startswith("sk-ant-oat")
-               else "it does not start with sk-ant-api" if not key.startswith("sk-ant-api")
-               else "it is too short, so part of it is missing" if len(key) < 80 else "")
+    looks_like = {"sk-ant-oat": "a Claude subscription token", "sk-ant-admin": "an admin key, which cannot call Claude",
+                  "apikey_": "the key's ID", "wrkspc_": "a workspace ID", "org_": "an organization ID", "user_": "a user ID",
+                  "gh": "a GitHub token", "github_": "a GitHub token", "sk-proj": "an OpenAI key", "http": "a web address"}
+    if not key:
+        problem = "it is empty"
+    elif any(c.isspace() for c in key):
+        problem = "it has a space or line break inside it, so it is a phrase or more than one thing"
+    elif "..." in key or "\u2026" in key or "*" in key:
+        problem = "it is the shortened version from the keys list, not the full key"
+    elif not key.startswith("sk-ant-api"):
+        kind = next((what for start, what in looks_like.items() if key.lower().startswith(start)), None)
+        size = "much shorter than" if len(key) < 80 else "about as long as" if len(key) < 130 else "much longer than"
+        problem = f"it looks like {kind}" if kind else f"it does not start with sk-ant-api, and it is {size} a real key"
+    elif len(key) < 80:
+        problem = "it is too short, so part of it is missing"
+    else:
+        problem = ""
     if problem:
         raise SystemExit(f"ANTHROPIC_API_KEY cannot be used: {problem}. Get one at https://platform.claude.com/settings/keys")
     return key
